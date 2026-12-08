@@ -58,6 +58,7 @@ import me.rerere.ai.ui.StreamChunkHandler
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.handleTextGenerationResult
+import me.rerere.ai.ui.isOmittedFromModelInput
 import me.rerere.ai.ui.metadataAs
 import me.rerere.ai.ui.toMetadata
 import me.rerere.ai.util.KeyRoulette
@@ -784,7 +785,10 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
         put("type", "tool_result")
         put("tool_use_id", toolCallId)
         putJsonArray("content") {
-            output.mapNotNull { it.toContentBlock() }.forEach { add(it) }
+            output
+                .filterNot { it is UIMessagePart.Image && it.isOmittedFromModelInput() }
+                .mapNotNull { it.toContentBlock() }
+                .forEach { add(it) }
         }
     }
 

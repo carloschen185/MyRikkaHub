@@ -122,6 +122,7 @@ class ChatRequestFactory(
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
+                initialMessages = conversation.currentMessages,
             ),
         )
     }

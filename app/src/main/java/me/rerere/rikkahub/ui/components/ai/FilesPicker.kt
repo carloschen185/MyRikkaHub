@@ -92,6 +92,7 @@ private enum class FilesPickerPage {
     EXTENSIONS,
     SEARCH,
     SEARCH_PROVIDER,
+    MEDIA_GEN,
 }
 
 private val FilesPickerPage.parent: FilesPickerPage
@@ -190,6 +191,14 @@ internal fun FilesPicker(
                 onBack = { page = FilesPickerPage.SEARCH },
             )
 
+            FilesPickerPage.MEDIA_GEN -> MediaGenPickerPage(
+                assistant = assistant,
+                settings = settings,
+                onUpdateAssistant = onUpdateAssistant,
+                onBack = { page = FilesPickerPage.MAIN },
+                onDismissAll = onDismiss,
+            )
+
             // 矮屏上放不下时可以滚动，避免底部的压缩对话等入口被挤出屏幕
             FilesPickerPage.MAIN -> Column(
                 modifier = Modifier
@@ -220,7 +229,7 @@ internal fun FilesPicker(
                 val showMcp = settings.mcpServers.isNotEmpty()
                 // 限制了上下文消息数就是滚动上下文，旧消息会自动移出，不需要压缩
                 val showCompress = assistant.contextMessageLimit <= 0
-                val itemCount = 2 + listOf(showWorkspace, showWorkspace && showCwd, showMcp, showCompress).count { it }
+                val itemCount = 3 + listOf(showWorkspace, showWorkspace && showCwd, showMcp, showCompress).count { it }
                 var itemIndex = 0
                 Column(
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -231,6 +240,13 @@ internal fun FilesPicker(
                         model = chatModel,
                         shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                         onClick = { page = FilesPickerPage.SEARCH },
+                    )
+
+                    MediaGenPickerListItem(
+                        assistant = assistant,
+                        settings = settings,
+                        shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
+                        onClick = { page = FilesPickerPage.MEDIA_GEN },
                     )
 
                     if (showWorkspace) {

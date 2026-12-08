@@ -53,6 +53,7 @@ import me.rerere.ai.ui.ServerToolStatus
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessageAnnotation
+import me.rerere.ai.ui.isOmittedFromModelInput
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.metadataAs
 import me.rerere.ai.ui.toMetadata
@@ -852,9 +853,9 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 val textParts = output.filterIsInstance<UIMessagePart.Text>()
                 
                 // 2. 提取所有的多模态(图片/视频/音频)，并直接转为 Google 要求的格式
-                // 过滤出最终包含 inlineData 的数据块
+                // 过滤出最终包含 inlineData 的数据块，跳过标记为仅展示的图片
                 val mediaGoogleParts = output
-                    .filter { it !is UIMessagePart.Text }
+                    .filter { it !is UIMessagePart.Text && !(it is UIMessagePart.Image && it.isOmittedFromModelInput()) }
                     .mapNotNull { it.toGooglePart() }
                     .filter { it.containsKey("inlineData") } 
 

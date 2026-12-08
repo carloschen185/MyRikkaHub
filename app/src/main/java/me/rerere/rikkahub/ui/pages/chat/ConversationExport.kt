@@ -87,12 +87,15 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.MessageRole
+import me.rerere.ai.ui.GeneratedImageMetadata
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.isEmptyUIMessage
+import me.rerere.ai.ui.metadataAs
 import me.rerere.ai.util.encodeBase64
 import me.rerere.common.android.appTempFolder
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.tools.MEDIA_IMAGE_GENERATION_TOOL_NAME
 import me.rerere.rikkahub.data.ai.tools.MemoryToolNames
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findModelById
@@ -424,70 +427,87 @@ private fun buildMarkdownExport(
                 }
 
                 is UIMessagePart.Tool -> {
-                    append("**Tool**: `${part.toolName}`")
-                    appendLine()
-                    if (part.toolCallId.isNotBlank()) {
-                        append("- Call ID: `${part.toolCallId}`")
-                        appendLine()
+                    val generatedImages = if (part.toolName == MEDIA_IMAGE_GENERATION_TOOL_NAME) {
+                        part.output.filterIsInstance<UIMessagePart.Image>()
+                    } else {
+                        emptyList()
                     }
-
-                    append("Input:")
-                    appendLine()
-                    append("```json")
-                    appendLine()
-                    append(JsonInstantPretty.encodeToString(part.inputAsJson()))
-                    appendLine()
-                    append("```")
-                    appendLine()
-
-                    if (part.output.isNotEmpty()) {
-                        append("Output:")
-                        appendLine()
-                        part.output.forEach { outputPart ->
-                            when (outputPart) {
-                                is UIMessagePart.Text -> {
-                                    append("```text")
-                                    appendLine()
-                                    append(outputPart.text)
-                                    appendLine()
-                                    append("```")
-                                    appendLine()
-                                }
-
-                                is UIMessagePart.Reasoning -> {
-                                    outputPart.reasoning.lines()
-                                        .filter { it.isNotBlank() }
-                                        .forEach {
-                                            append("> $it")
-                                            appendLine()
-                                        }
-                                }
-
-                                is UIMessagePart.Image -> {
-                                    append("![Tool Image](${outputPart.encodeBase64().getOrNull()?.base64})")
-                                    appendLine()
-                                }
-
-                                is UIMessagePart.Document -> {
-                                    append("[Document: ${outputPart.fileName}](${outputPart.url})")
-                                    appendLine()
-                                }
-
-                                is UIMessagePart.Video -> {
-                                    append("[Video](${outputPart.url})")
-                                    appendLine()
-                                }
-
-                                is UIMessagePart.Audio -> {
-                                    append("[Audio](${outputPart.url})")
-                                    appendLine()
-                                }
-
-                                else -> {}
+                    if (generatedImages.isNotEmpty()) {
+                        generatedImages.forEach { image ->
+                            val caption = image.metadataAs<GeneratedImageMetadata>()?.caption
+                                ?: "Generated Image"
+                            image.encodeBase64().getOrNull()?.base64?.let { encoded ->
+                                append("![$caption]($encoded)")
+                                appendLine()
                             }
                         }
+                        appendLine()
+                    } else {
+                        append("**Tool**: `${part.toolName}`")
+                        appendLine()
+                        if (part.toolCallId.isNotBlank()) {
+                            append("- Call ID: `${part.toolCallId}`")
+                            appendLine()
+                        }
+
+                        append("Input:")
+                        appendLine()
+                        append("```json")
+                        appendLine()
+                        append(JsonInstantPretty.encodeToString(part.inputAsJson()))
+                        appendLine()
+                        append("```")
+                        appendLine()
+
+                        if (part.output.isNotEmpty()) {
+                            append("Output:")
+                            appendLine()
+                            part.output.forEach { outputPart ->
+                                when (outputPart) {
+                                    is UIMessagePart.Text -> {
+                                        append("```text")
+                                        appendLine()
+                                        append(outputPart.text)
+                                        appendLine()
+                                        append("```")
+                                        appendLine()
+                                    }
+
+                                    is UIMessagePart.Reasoning -> {
+                                        outputPart.reasoning.lines()
+                                            .filter { it.isNotBlank() }
+                                            .forEach {
+                                                append("> $it")
+                                                appendLine()
+                                            }
+                                    }
+
+                                    is UIMessagePart.Image -> {
+                                        append("![Tool Image](${outputPart.encodeBase64().getOrNull()?.base64})")
+                                        appendLine()
+                                    }
+
+                                    is UIMessagePart.Document -> {
+                                        append("[Document: ${outputPart.fileName}](${outputPart.url})")
+                                        appendLine()
+                                    }
+
+                                    is UIMessagePart.Video -> {
+                                        append("[Video](${outputPart.url})")
+                                        appendLine()
+                                    }
+
+                                    is UIMessagePart.Audio -> {
+                                        append("[Audio](${outputPart.url})")
+                                        appendLine()
+                                    }
+
+                                    else -> {}
+                                }
+                            }
+                        }
+                        appendLine()
                     }
-                    appendLine()
                 }
 
                 else -> {}
@@ -688,6 +708,56 @@ private fun ExportedChatMessage(
                         spec?.let { ChartCard(spec = it) }
                     }
 
+                    is MessagePartBlock.MediaGenBlock -> {
+                        val images = remember(block.tools) {
+                            block.tools.flatMap { it.output.filterIsInstance<UIMessagePart.Image>() }
+                        }
+                        if (images.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                images.forEach { img ->
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(img.url)
+                                            .allowHardware(false)
+                                            .crossfade(false)
+                                            .build(),
+                                        contentDescription = img.metadataAs<GeneratedImageMetadata>()?.caption ?: "Image",
+                                        modifier = Modifier
+                                            .sizeIn(maxHeight = 320.dp)
+                                            .clip(RoundedCornerShape(14.dp)),
+                                    )
+                                    img.metadataAs<GeneratedImageMetadata>()?.caption
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let { caption ->
+                                            Text(
+                                                text = caption,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                }
+                            }
+                        }
+                    }
+
+                    is MessagePartBlock.ImageGroupBlock -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            block.images.forEach { img ->
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(img.url)
+                                        .allowHardware(false)
+                                        .crossfade(false)
+                                        .build(),
+                                    contentDescription = "Image",
+                                    modifier = Modifier
+                                        .sizeIn(maxHeight = 300.dp)
+                                        .clip(RoundedCornerShape(12.dp)),
+                                )
+                            }
+                        }
+                    }
+
                     is MessagePartBlock.ContentBlock -> {
                         when (val part = block.part) {
                             is UIMessagePart.Text -> {
@@ -834,6 +904,7 @@ private fun ChainOfThoughtScope.ExportedToolStep(
         }
 
         "scrape_web" -> stringResource(R.string.chat_message_tool_scrape_web)
+        MEDIA_IMAGE_GENERATION_TOOL_NAME -> stringResource(R.string.chat_message_tool_generate_image)
         else -> memoryToolTitle(tool.toolName, runCatching { tool.inputAsJson() }.getOrNull())
             ?: stringResource(R.string.chat_message_tool_call_generic, tool.toolName)
     }
@@ -845,6 +916,7 @@ private fun ChainOfThoughtScope.ExportedToolStep(
                 imageVector = when (tool.toolName) {
                     "search_web" -> HugeIcons.Search01
                     "scrape_web" -> HugeIcons.Earth
+                    MEDIA_IMAGE_GENERATION_TOOL_NAME -> HugeIcons.Image02
                     MemoryToolNames.DELETE -> HugeIcons.Book02
                     in MemoryToolNames.WRITES -> HugeIcons.Book04
                     else -> HugeIcons.Wrench01

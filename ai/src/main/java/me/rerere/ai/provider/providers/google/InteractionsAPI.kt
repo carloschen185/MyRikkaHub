@@ -43,6 +43,7 @@ import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.ai.ui.isOmittedFromModelInput
 import me.rerere.ai.ui.metadataAs
 import me.rerere.ai.ui.toMetadata
 import me.rerere.ai.util.configureReferHeaders
@@ -377,7 +378,10 @@ internal class InteractionsAPI(
                             put("name", tool.toolName)
                             putJsonArray("result") {
                                 val content = tool.output
-                                    .filter { it is UIMessagePart.Text || it is UIMessagePart.Image }
+                                    .filter {
+                                        it is UIMessagePart.Text ||
+                                            (it is UIMessagePart.Image && !it.isOmittedFromModelInput())
+                                    }
                                     .mapNotNull { it.toInteractionsContent() }
                                 if (content.isEmpty()) {
                                     add(buildJsonObject {

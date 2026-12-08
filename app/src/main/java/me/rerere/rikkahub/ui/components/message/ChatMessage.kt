@@ -420,6 +420,20 @@ private fun MessagePartsBlock(
                 spec?.let { ChartCard(spec = it) }
             }
 
+            is MessagePartBlock.MediaGenBlock -> key(block.index) {
+                ChatMessageMediaGenBlock(
+                    tools = block.tools,
+                    loading = loading,
+                )
+            }
+
+            is MessagePartBlock.ImageGroupBlock -> key(block.index) {
+                ChatMessageImageGroupBlock(
+                    role = role,
+                    images = block.images,
+                )
+            }
+
             is MessagePartBlock.ContentBlock -> key(block.index) {
                 when (val part = block.part) {
                     is UIMessagePart.Text -> {

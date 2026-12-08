@@ -46,6 +46,7 @@ import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.ai.ui.isOmittedFromModelInput
 import me.rerere.ai.ui.metadataAs
 import me.rerere.ai.ui.toMetadata
 import me.rerere.ai.util.KeyRoulette
@@ -697,11 +698,12 @@ class ChatCompletionsAPI(
     }
 
     private fun UIMessagePart.Tool.toToolResultContent(supportInputModalities: List<Modality>): JsonElement {
-        // 只考虑文字和图片;只有模型支持图片输入时,图片才作为多模态内容回传,否则以文本占位,避免发给不支持的模型报错
+        // 只考虑文字和图片;只有模型支持图片输入且图片未标记为仅展示时,图片才作为多模态内容回传,避免发给不支持的模型或中转站报错
         val supportsImageInput = Modality.IMAGE in supportInputModalities
-        val hasImageToSend = output.any { it is UIMessagePart.Image && supportsImageInput }
+        val modelOutput = output.filterNot { it is UIMessagePart.Image && it.isOmittedFromModelInput() }
+        val hasImageToSend = modelOutput.any { it is UIMessagePart.Image && supportsImageInput }
         return if (!hasImageToSend) {
-            JsonPrimitive(output.mapNotNull { part ->
+            JsonPrimitive(modelOutput.mapNotNull { part ->
                 when (part) {
                     is UIMessagePart.Text -> part.text
                     is UIMessagePart.Image -> "[Image output omitted: current model does not support image input]"
@@ -710,7 +712,7 @@ class ChatCompletionsAPI(
             }.joinToString("\n"))
         } else {
             buildJsonArray {
-                output.forEach { part ->
+                modelOutput.forEach { part ->
                     when (part) {
                         is UIMessagePart.Text -> {
                             if (part.text.isNotBlank()) {

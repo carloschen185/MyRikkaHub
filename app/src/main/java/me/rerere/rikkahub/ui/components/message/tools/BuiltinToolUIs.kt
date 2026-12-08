@@ -57,6 +57,7 @@ import me.rerere.hugeicons.stroke.ChartScatter
 import me.rerere.hugeicons.stroke.Clipboard
 import me.rerere.hugeicons.stroke.Eraser
 import me.rerere.hugeicons.stroke.GlobalSearch
+import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.MagicWand01
 import me.rerere.hugeicons.stroke.Message02
 import me.rerere.hugeicons.stroke.QuillWrite01
@@ -69,6 +70,7 @@ import me.rerere.hugeicons.stroke.Time02
 import me.rerere.hugeicons.stroke.VolumeHigh
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.ai.tools.MEDIA_IMAGE_GENERATION_TOOL_NAME
 import me.rerere.rikkahub.data.ai.tools.MemoryToolNames
 import me.rerere.rikkahub.data.event.AppEvent
 import me.rerere.rikkahub.data.event.AppEventBus
@@ -617,6 +619,50 @@ object ChartDisplayToolUI : ToolUIRenderer {
         } else {
             stringResource(R.string.chat_message_tool_chart_display_with_title, chartTitle)
         }
+    }
+}
+
+object MediaImageGenToolUI : ToolUIRenderer {
+    override val toolName: String = MEDIA_IMAGE_GENERATION_TOOL_NAME
+
+    override fun icon(context: ToolUIContext): ImageVector = HugeIcons.Image02
+
+    @Composable
+    override fun title(context: ToolUIContext): String {
+        val caption = context.arguments.getStringContent("caption")
+            ?: context.arguments.getStringContent("prompt")?.take(28)?.let { if (it.length == 28) "$it…" else it }
+        return if (caption.isNullOrBlank()) {
+            stringResource(R.string.chat_message_tool_generate_image)
+        } else {
+            stringResource(R.string.chat_message_tool_generate_image_with_caption, caption)
+        }
+    }
+
+    override fun hasSummary(context: ToolUIContext): Boolean =
+        context.content.getStringContent("error") != null || context.arguments.getStringContent("prompt") != null
+
+    @Composable
+    override fun Summary(context: ToolUIContext) {
+        val error = context.content.getStringContent("error")
+        if (error != null) {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            return
+        }
+        val prompt = context.arguments.getStringContent("prompt") ?: return
+        Text(
+            text = prompt,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.shimmer(isLoading = context.loading),
+        )
     }
 }
 

@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.ui.toast.ToastType
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.AiMagic
 import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.ChartLineData01
 import me.rerere.hugeicons.stroke.ClipboardPaste
@@ -43,6 +44,7 @@ import me.rerere.hugeicons.stroke.VolumeHigh
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.allMediaImageModels
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
@@ -220,6 +222,9 @@ private fun AssistantLocalToolContent(
         description = { Text(stringResource(description)) },
     )
 
+    val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
+    val mediaImageModels = remember(settings.mediaGenerationProviders) { settings.allMediaImageModels() }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -232,6 +237,39 @@ private fun AssistantLocalToolContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         CardGroup {
+            switchItem(
+                checked = assistant.enableMediaGeneration,
+                onCheckedChange = { enabled ->
+                    onUpdate(assistant.copy(enableMediaGeneration = enabled))
+                },
+                leadingContent = {
+                    CardGroupIcon(
+                        icon = HugeIcons.AiMagic,
+                        containerColor = if (assistant.enableMediaGeneration) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (assistant.enableMediaGeneration) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                },
+                headlineContent = { Text(stringResource(R.string.chat_media_gen_title)) },
+                supportingContent = {
+                    Column {
+                        Text(stringResource(R.string.chat_media_gen_desc))
+                        if (assistant.enableMediaGeneration && mediaImageModels.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.chat_media_gen_status_unconfigured),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+            )
             toolItem(
                 option = LocalToolOption.JavascriptEngine,
                 icon = HugeIcons.JavaScript,

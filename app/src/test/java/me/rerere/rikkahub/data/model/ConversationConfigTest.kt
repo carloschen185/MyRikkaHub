@@ -4,6 +4,9 @@ import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.mediagen.model.MediaGenerationModel
+import me.rerere.mediagen.model.MediaKind
+import me.rerere.mediagen.provider.MediaGenerationProviderSetting
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
 import me.rerere.rikkahub.data.datastore.Settings
 import org.junit.Assert.assertEquals
@@ -17,6 +20,7 @@ import kotlin.uuid.Uuid
 class ConversationConfigTest {
     private val modelA = Model(modelId = "model-a", displayName = "Model A", tools = setOf(BuiltInTools.Search))
     private val modelB = Model(modelId = "model-b", displayName = "Model B")
+    private val mediaImageModel = MediaGenerationModel(modelId = "gpt-image-2.5", kind = MediaKind.IMAGE)
     private val mcpServer = Uuid.random()
     private val workspace = Uuid.random()
     private val injection = Uuid.random()
@@ -26,6 +30,8 @@ class ConversationConfigTest {
         chatModelId = modelA.id,
         reasoningLevel = ReasoningLevel.HIGH,
         enableWebSearch = true,
+        enableMediaGeneration = true,
+        mediaGenerationModelId = mediaImageModel.id,
         mcpServers = setOf(mcpServer),
         workspaceId = workspace,
         enabledSkills = setOf("skill"),
@@ -38,6 +44,9 @@ class ConversationConfigTest {
         assistants = listOf(assistant),
         chatModelId = modelB.id,
         providers = listOf(ProviderSetting.OpenAI(models = listOf(modelA, modelB))),
+        mediaGenerationProviders = listOf(
+            MediaGenerationProviderSetting.OpenAI(models = listOf(mediaImageModel)),
+        ),
         mcpServers = listOf(McpServerConfig.StreamableHTTPServer(id = mcpServer)),
         modeInjections = listOf(PromptInjection.ModeInjection(id = injection)),
         lorebooks = listOf(Lorebook(id = lorebook)),
@@ -69,6 +78,8 @@ class ConversationConfigTest {
                 mcpServers = setOf(mcpServer),
                 workspaceId = workspace,
                 enabledSkills = setOf("skill"),
+                enableMediaGeneration = true,
+                mediaGenerationModelId = mediaImageModel.id,
             ),
             bound.config,
         )
@@ -94,6 +105,8 @@ class ConversationConfigTest {
             chatModelId = modelB.id,
             reasoningLevel = ReasoningLevel.OFF,
             enableWebSearch = false,
+            enableMediaGeneration = false,
+            mediaGenerationModelId = null,
             mcpServers = emptySet(),
             workspaceId = null,
             enabledSkills = emptySet(),
@@ -149,13 +162,19 @@ class ConversationConfigTest {
     @Test
     fun `bound conversation drops references to removed items`() {
         val bound = conversation().bindConfig(settings())
-        val emptied = settings().copy(mcpServers = emptyList(), modeInjections = emptyList(), lorebooks = emptyList())
+        val emptied = settings().copy(
+            mcpServers = emptyList(),
+            modeInjections = emptyList(),
+            lorebooks = emptyList(),
+            mediaGenerationProviders = emptyList(),
+        )
 
         val resolved = emptied.getAssistantOf(bound)
 
         assertEquals(emptySet<Uuid>(), resolved.mcpServers)
         assertEquals(emptySet<Uuid>(), resolved.modeInjectionIds)
         assertEquals(emptySet<Uuid>(), resolved.lorebookIds)
+        assertNull(resolved.mediaGenerationModelId)
     }
 
     @Test
@@ -202,7 +221,10 @@ class ConversationConfigTest {
         val bound = conversation().bindConfig(settings()).copy(workspaceCwd = "/workspace/project")
         val assistantView = settings().getAssistantOf(bound)
 
-        val sameWorkspace = bound.withAssistantUpdate(assistantView.copy(reasoningLevel = ReasoningLevel.LOW), settings())
+        val sameWorkspace = bound.withAssistantUpdate(
+            assistantView.copy(reasoningLevel = ReasoningLevel.LOW),
+            settings()
+        )
         val otherWorkspace = bound.withAssistantUpdate(assistantView.copy(workspaceId = Uuid.random()), settings())
 
         assertEquals("/workspace/project", sameWorkspace.workspaceCwd)

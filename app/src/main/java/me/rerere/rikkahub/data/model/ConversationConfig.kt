@@ -26,6 +26,8 @@ data class ConversationConfig(
     val mcpServers: Set<Uuid> = emptySet(),
     val workspaceId: Uuid? = null,
     val enabledSkills: Set<String> = emptySet(),
+    val enableMediaGeneration: Boolean = true,
+    val mediaGenerationModelId: Uuid? = null,
 )
 
 // 内置搜索是模型的开关，不在助手上，由调用方另行填入
@@ -36,6 +38,8 @@ private fun Assistant.toConversationConfig() = ConversationConfig(
     mcpServers = mcpServers,
     workspaceId = workspaceId,
     enabledSkills = enabledSkills,
+    enableMediaGeneration = enableMediaGeneration,
+    mediaGenerationModelId = mediaGenerationModelId,
 )
 
 private fun Assistant.withConversationConfig(config: ConversationConfig) = copy(
@@ -45,6 +49,8 @@ private fun Assistant.withConversationConfig(config: ConversationConfig) = copy(
     mcpServers = config.mcpServers,
     workspaceId = config.workspaceId,
     enabledSkills = config.enabledSkills,
+    enableMediaGeneration = config.enableMediaGeneration,
+    mediaGenerationModelId = config.mediaGenerationModelId,
 )
 
 /** 会话视角下的助手：会话开始后，会话持有的字段覆盖助手自身的值。 */
@@ -105,6 +111,9 @@ fun Settings.getAssistantOf(conversation: Conversation): Assistant {
         modeInjectionIds = assistant.modeInjectionIds
             .filterTo(mutableSetOf()) { id -> modeInjections.any { it.id == id } },
         lorebookIds = assistant.lorebookIds.filterTo(mutableSetOf()) { id -> lorebooks.any { it.id == id } },
+        mediaGenerationModelId = assistant.mediaGenerationModelId?.takeIf { id ->
+            mediaGenerationProviders.any { provider -> provider.models.any { it.id == id } }
+        },
     )
 }
 

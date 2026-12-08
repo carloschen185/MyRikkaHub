@@ -600,6 +600,34 @@ class ChatCompletionsRequestMessageTest {
         assertEquals("Answer", assistant["content"]?.jsonPrimitive?.content)
     }
 
+    @Test
+    fun `tool output image marked omitFromModelInput is not sent as image_url`() {
+        val tool = UIMessagePart.Tool(
+            toolCallId = "call_img_1",
+            toolName = "generate_image",
+            input = """{"prompt":"sunset"}""",
+            output = listOf(
+                UIMessagePart.Text("""{"success":true,"count":1}"""),
+                UIMessagePart.Image(
+                    url = "file:///tmp/nonexistent_display_only.png",
+                    metadata = me.rerere.ai.ui.GeneratedImageMetadata(
+                        imageId = "img_12345678",
+                        omitFromModelInput = true,
+                    ).toMetadata(),
+                ),
+            ),
+        )
+        val messages = listOf(
+            UIMessage.user("Draw a sunset"),
+            UIMessage(role = MessageRole.ASSISTANT, parts = listOf(tool)),
+        )
+
+        val result = invokeBuildMessages(messages)
+        val toolMsg = result.last().jsonObject
+        assertEquals("tool", toolMsg["role"]?.jsonPrimitive?.content)
+        assertEquals("""{"success":true,"count":1}""", toolMsg["content"]?.jsonPrimitive?.content)
+    }
+
     // ==================== Helper Functions ====================
 
     private fun createExecutedTool(

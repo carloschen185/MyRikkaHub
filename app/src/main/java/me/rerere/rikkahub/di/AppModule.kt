@@ -117,6 +117,10 @@ val appModule = module {
             skillManager = get(),
             workspaceRepository = get(),
             backgroundShellManager = get(),
+            mediaGenerationManager = get(),
+            filesManager = get(),
+            remoteFileStore = get(),
+            okHttpClient = get(),
         )
     }
 

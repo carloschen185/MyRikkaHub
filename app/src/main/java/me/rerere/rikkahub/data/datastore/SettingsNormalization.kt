@@ -53,6 +53,9 @@ internal fun Settings.withoutInvalidReferences(): Settings {
     val validModeInjectionIds = settings.modeInjections.map { it.id }.toSet()
     val validLorebookIds = settings.lorebooks.map { it.id }.toSet()
     val validQuickMessageIds = settings.quickMessages.map { it.id }.toSet()
+    val validMediaModelIds by lazy {
+        settings.mediaGenerationProviders.flatMap { it.models }.mapTo(HashSet()) { it.id }
+    }
     val validModelIds by lazy { settings.providers.flatMap { it.models }.mapTo(HashSet()) { it.id } }
     val asrProviders = settings.asrProviders.distinctBy { it.id }
     return settings.copy(
@@ -81,7 +84,9 @@ internal fun Settings.withoutInvalidReferences(): Settings {
                 // 过滤掉不存在的快捷消息 ID
                 quickMessageIds = assistant.quickMessageIds.filter { id ->
                     id in validQuickMessageIds
-                }.toSet()
+                }.toSet(),
+                // 过滤掉不存在的媒体创作模型 ID
+                mediaGenerationModelId = assistant.mediaGenerationModelId?.takeIf { it in validMediaModelIds },
             )
         },
         ttsProviders = settings.ttsProviders.distinctBy { it.id },

@@ -25,8 +25,10 @@ import androidx.compose.ui.util.fastForEachIndexed
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.tools.MEDIA_IMAGE_GENERATION_TOOL_NAME
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIContext
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIRegistry
 import me.rerere.rikkahub.ui.modifier.shimmer
@@ -223,17 +225,30 @@ sealed interface MessagePartBlock {
 
     /** 成功执行的 chart_display 工具调用, 在正文中以图表卡片展示 */
     data class ChartBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
+
+    /** 媒体创作生图工具调用（生成中或已产出图片），原位呈现在正文流中，支持与文本任意组合显示 */
+    data class MediaGenBlock(val tools: List<UIMessagePart.Tool>, val index: Int) : MessagePartBlock
+
+    /** 连续的顶层图片部件（支持原生多模态图片输出与用户多图附件，按原位与文本穿插展示） */
+    data class ImageGroupBlock(val images: List<UIMessagePart.Image>, val index: Int) : MessagePartBlock
 }
 
 /**
- * 将 parts 分组成 ThinkingBlock 和 ContentBlock
- * 连续的 Reasoning、客户端 Tool、ServerTool 和 Notice 会被分组到一个 ThinkingBlock 中
- * 成功执行的 chart_display 原地替换为 ChartBlock (会切断所在的 ThinkingBlock);
- * 生成中或失败的调用仍作为普通 ToolStep 展示
+ * 将 parts 分组成 ThinkingBlock、ContentBlock、ChartBlock、MediaGenBlock 和 ImageGroupBlock。
+ *
+ * - 连续的 Reasoning、普通客户端 Tool、ServerTool 和 Notice 分组到 ThinkingBlock 中；
+ * - 成功执行的 chart_display 原地替换为 ChartBlock；
+ * - 生成中或已产出图片的 generate_image 原地替换为 MediaGenBlock，连续的并行生图调用合并为同一画廊，
+ *   有文本或思考穿插时保持精确的图文顺序；失败或被拒绝的调用仍作为普通 ToolStep 展示；
+ * - 连续的顶层 Image 部件合并为 ImageGroupBlock，同样严格保持与文本的相对顺序。
  */
 fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
     val result = mutableListOf<MessagePartBlock>()
     var currentThinkingSteps = mutableListOf<ThinkingStep>()
+    var currentMediaTools = mutableListOf<UIMessagePart.Tool>()
+    var mediaBlockStartIndex = -1
+    var currentImages = mutableListOf<UIMessagePart.Image>()
+    var imageGroupStartIndex = -1
 
     fun flushThinkingSteps() {
         if (currentThinkingSteps.isNotEmpty()) {
@@ -242,39 +257,87 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
         }
     }
 
+    fun flushMediaTools() {
+        if (currentMediaTools.isNotEmpty()) {
+            result.add(MessagePartBlock.MediaGenBlock(currentMediaTools.toList(), mediaBlockStartIndex))
+            currentMediaTools = mutableListOf()
+            mediaBlockStartIndex = -1
+        }
+    }
+
+    fun flushImages() {
+        if (currentImages.isNotEmpty()) {
+            result.add(MessagePartBlock.ImageGroupBlock(currentImages.toList(), imageGroupStartIndex))
+            currentImages = mutableListOf()
+            imageGroupStartIndex = -1
+        }
+    }
+
+    fun flushAll() {
+        flushThinkingSteps()
+        flushMediaTools()
+        flushImages()
+    }
+
     this.fastForEachIndexed { index, part ->
         when (part) {
             is UIMessagePart.Reasoning -> {
+                flushMediaTools()
+                flushImages()
                 currentThinkingSteps.add(ThinkingStep.ReasoningStep(part))
             }
 
             is UIMessagePart.Tool -> {
-                if (part.isSuccessfulChartDisplay()) {
-                    flushThinkingSteps()
-                    result.add(MessagePartBlock.ChartBlock(part, index))
-                } else {
-                    currentThinkingSteps.add(ThinkingStep.ToolStep(part))
+                when {
+                    part.isSuccessfulChartDisplay() -> {
+                        flushAll()
+                        result.add(MessagePartBlock.ChartBlock(part, index))
+                    }
+
+                    part.isInlineMediaImageGen() -> {
+                        flushThinkingSteps()
+                        flushImages()
+                        if (mediaBlockStartIndex == -1) mediaBlockStartIndex = index
+                        currentMediaTools.add(part)
+                    }
+
+                    else -> {
+                        flushMediaTools()
+                        flushImages()
+                        currentThinkingSteps.add(ThinkingStep.ToolStep(part))
+                    }
                 }
             }
 
             is UIMessagePart.ServerTool -> {
+                flushMediaTools()
+                flushImages()
                 currentThinkingSteps.add(ThinkingStep.ServerToolStep(part))
             }
 
             is UIMessagePart.Notice -> {
+                flushMediaTools()
+                flushImages()
                 currentThinkingSteps.add(ThinkingStep.NoticeStep(part))
             }
 
-            // 只承载 thoughtSignature 等元数据的空文本不显示，也不打断思考块
-            is UIMessagePart.Text if part.text.isEmpty() -> Unit
+            is UIMessagePart.Image -> {
+                flushThinkingSteps()
+                flushMediaTools()
+                if (imageGroupStartIndex == -1) imageGroupStartIndex = index
+                currentImages.add(part)
+            }
+
+            // 只承载 thoughtSignature 等元数据的空文本/纯空白文本不显示，也不打断相邻块
+            is UIMessagePart.Text if part.text.isBlank() -> Unit
 
             else -> {
-                flushThinkingSteps()
+                flushAll()
                 result.add(MessagePartBlock.ContentBlock(part, index))
             }
         }
     }
-    flushThinkingSteps()
+    flushAll()
     return result
 }
 
@@ -283,4 +346,10 @@ private fun UIMessagePart.Tool.isSuccessfulChartDisplay(): Boolean {
     val outputText = output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
     val result = runCatching { JsonInstant.parseToJsonElement(outputText) }.getOrNull() as? JsonObject
     return (result?.get("success") as? JsonPrimitive)?.booleanOrNull == true
+}
+
+internal fun UIMessagePart.Tool.isInlineMediaImageGen(): Boolean {
+    if (toolName != MEDIA_IMAGE_GENERATION_TOOL_NAME) return false
+    if (isPending || approvalState is ToolApprovalState.Denied) return false
+    return !isExecuted || output.any { it is UIMessagePart.Image }
 }

@@ -3,9 +3,40 @@ package me.rerere.rikkahub.data.datastore
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
+import me.rerere.mediagen.model.MediaGenerationModel
+import me.rerere.mediagen.model.MediaKind
+import me.rerere.mediagen.provider.MediaGenerationCapabilities
+import me.rerere.mediagen.provider.MediaGenerationProviderSetting
+import me.rerere.mediagen.provider.capabilities
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.tts.provider.TTSProviderSetting
 import kotlin.uuid.Uuid
+
+/** 媒体创作中一个可用于聊天生图的模型及其所属提供商和适配器能力。 */
+data class MediaImageModelCandidate(
+    val provider: MediaGenerationProviderSetting,
+    val model: MediaGenerationModel,
+    val capabilities: MediaGenerationCapabilities,
+) {
+    val label: String
+        get() = model.displayName.ifBlank { model.modelId }
+}
+
+/** 所有在媒体创作中已配置且支持生图的模型，保持提供商与模型列表中的原有顺序。 */
+fun Settings.allMediaImageModels(): List<MediaImageModelCandidate> =
+    mediaGenerationProviders.flatMap { provider ->
+        val capabilities = provider.capabilities(MediaKind.IMAGE) ?: return@flatMap emptyList()
+        provider.models
+            .filter { it.kind == MediaKind.IMAGE }
+            .map { model -> MediaImageModelCandidate(provider, model, capabilities) }
+    }
+
+/** 解析聊天生图的默认模型：优先使用 [preferredModelId]，找不到时回退到第一个可用生图模型。 */
+fun Settings.resolveMediaImageModel(preferredModelId: Uuid?): MediaImageModelCandidate? {
+    val all = allMediaImageModels()
+    if (all.isEmpty()) return null
+    return preferredModelId?.let { id -> all.find { it.model.id == id } } ?: all.first()
+}
 
 /** 所有提供商都还没有添加模型，视为尚未完成配置。 */
 fun Settings.isNotConfigured() = providers.all { it.models.isEmpty() }

@@ -48,6 +48,7 @@ import me.rerere.ai.ui.ServerToolStatus
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.ai.ui.isOmittedFromModelInput
 import me.rerere.ai.ui.metadataAs
 import me.rerere.ai.ui.toMetadata
 import me.rerere.ai.util.KeyRoulette
@@ -465,10 +466,13 @@ class ResponseAPI(
                         add(buildJsonObject {
                             put("type", "function_call_output")
                             put("call_id", tool.toolCallId)
-                            val hasImage = tool.output.any { it is UIMessagePart.Image }
+                            val modelOutput = tool.output.filterNot {
+                                it is UIMessagePart.Image && it.isOmittedFromModelInput()
+                            }
+                            val hasImage = modelOutput.any { it is UIMessagePart.Image }
                             if (hasImage) {
                                 putJsonArray("output") {
-                                    tool.output.forEach { part ->
+                                    modelOutput.forEach { part ->
                                         when (part) {
                                             is UIMessagePart.Image -> add(buildJsonObject {
                                                 part.encodeBase64().onSuccess { encoded ->
@@ -491,7 +495,7 @@ class ResponseAPI(
                             } else {
                                 put(
                                     "output",
-                                    tool.output.filterIsInstance<UIMessagePart.Text>()
+                                    modelOutput.filterIsInstance<UIMessagePart.Text>()
                                         .joinToString("\n") { it.text }
                                 )
                             }

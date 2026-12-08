@@ -121,6 +121,35 @@ data class DiffMetadata(
 ) : PartMetadata
 
 /**
+ * 聊天工具生成的图片元数据（例如调用媒体创作模型生成的图片）。
+ *
+ * [omitFromModelInput] 为 true 时，该图片仅用于聊天界面展示和本地文件生命周期管理，
+ * 回传工具结果给聊天模型时不会编码为图像输入块，避免非视觉模型、不兼容工具图片的中转站报错或上下文膨胀。
+ */
+@Serializable
+data class GeneratedImageMetadata(
+    @SerialName("image_id")
+    val imageId: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    @SerialName("mime_type")
+    val mimeType: String? = null,
+    val prompt: String? = null,
+    val caption: String? = null,
+    val model: String? = null,
+    val provider: String? = null,
+    @SerialName("aspect_ratio")
+    val aspectRatio: String? = null,
+    val resolution: String? = null,
+    @SerialName("omit_from_model_input")
+    val omitFromModelInput: Boolean? = null,
+) : PartMetadata
+
+/** 该图片在工具输出中是否仅用于展示、不回传给模型作为图像输入。 */
+fun UIMessagePart.Image.isOmittedFromModelInput(): Boolean =
+    metadataAs<GeneratedImageMetadata>()?.omitFromModelInput == true
+
+/**
  * 将 metadata 解析为类型化的 [PartMetadata], 解析失败或 metadata 为 null 时返回 null
  *
  * 由于 json 配置了 ignoreUnknownKeys, 不同 provider 的 metadata 互不干扰
